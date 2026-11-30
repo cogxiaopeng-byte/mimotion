@@ -1,5 +1,5 @@
-Scheduled on Beijing date: 2026-11-30
+Scheduled on Beijing date: 2026-12-01
 One run per day; all 16 accounts in that run.
-UTC cron: 29 5 * * *
-Beijing time: 13:29
+UTC cron: 3 4 * * *
+Beijing time: 12:03
 Window: 08:00-15:00 Asia/Shanghai
