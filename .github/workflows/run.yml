@@ -1,41 +1,58 @@
 name: 刷步数
-
 on:
   schedule:
-    - cron: '56 3 * * *'
+    - cron: '17 0,2,4 * * *'
   workflow_dispatch:
-
+concurrency:
+  group: mimotion-daily-run
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout codes
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
-          token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
-      - name: Update system and install zsh
-        run: |
-          sudo -E apt-get -qq update
-          sudo -E apt-get install zsh -y
-          
-      - name: 初始化Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.10"
-          
-      - name: 开始
+          token: ${{ secrets.PAT }}
+      - name: Check whether today's run is already complete
+        id: daily
         env:
-            CONFIG: ${{ secrets.CONFIG }}
-            AES_KEY: ${{ secrets.AES_KEY }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          today=$(TZ=Asia/Shanghai date +%F)
+          previous=$(cat .last_daily_run 2>/dev/null || true)
+          if [ "$EVENT_NAME" = "schedule" ] && [ "$previous" = "$today" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Today's accounts have already been processed."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Random delay of up to 15 minutes
+        if: steps.daily.outputs.run == 'true' && github.event_name == 'schedule'
+        run: sleep $((RANDOM % 901))
+      - uses: actions/setup-python@v6
+        if: steps.daily.outputs.run == 'true'
+        with:
+          python-version: '3.10'
+      - name: Run all configured accounts and send one summary
+        if: steps.daily.outputs.run == 'true'
+        env:
+          CONFIG: ${{ secrets.CONFIG }}
+          AES_KEY: ${{ secrets.AES_KEY }}
+          PYTHONUNBUFFERED: '1'
         run: |
           pip3 install -r requirements.txt
           python3 main.py
-
-      - name: persist tokens
+      - name: Save daily completion and encrypted login tokens
+        if: steps.daily.outputs.run == 'true'
         run: |
+          TZ=Asia/Shanghai date +%F > .last_daily_run
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add .
-          git commit -m "persist tokens trigger by ${{ github.event_name }}"
-          git push origin master
+          git add .last_daily_run encrypted_tokens.data
+          if git diff --cached --quiet; then
+            echo 'No changes to save'
+          else
+            git commit -m "Record completed daily mimotion run"
+            git push origin HEAD
+          fi
