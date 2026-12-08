@@ -1,5 +1,5 @@
-Scheduled on Beijing date: 2026-12-07
-One run per day; all 16 accounts in that run.
-UTC cron: 12 6 * * *
-Beijing time: 14:12
-Window: 08:00-15:00 Asia/Shanghai
+Scheduled on Beijing date: 2026-12-08
+One run per day; all configured accounts in that run.
+UTC cron: 56 3 * * *
+Beijing time: 11:56
+Window: 08:00-12:00 Asia/Shanghai
