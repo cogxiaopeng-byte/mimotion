@@ -1,8 +1,11 @@
 name: 刷步数
 on:
   schedule:
-    - cron: '13,43 0-4 * * *'
+    - cron: '13,43 8-12 * * *'
+      timezone: Asia/Shanghai
   workflow_dispatch:
+env:
+  TZ: Asia/Shanghai
 concurrency:
   group: mimotion-daily-run
   cancel-in-progress: false
@@ -22,7 +25,13 @@ jobs:
         run: |
           today=$(TZ=Asia/Shanghai date +%F)
           previous=$(cat .last_daily_run 2>/dev/null || true)
-          if [ "$previous" = "$today" ]; then
+          hour=$(TZ=Asia/Shanghai date +%H)
+          minute=$(TZ=Asia/Shanghai date +%M)
+          clock_minutes=$((10#$hour * 60 + 10#$minute))
+          if [ "$EVENT_NAME" = "schedule" ] && { [ "$clock_minutes" -lt 480 ] || [ "$clock_minutes" -ge 820 ]; }; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo 'Scheduled trigger arrived outside 08:00-13:40 Beijing; skipping late execution.'
+          elif [ "$previous" = "$today" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "Today's accounts have already been processed."
           else
@@ -41,9 +50,20 @@ jobs:
           CONFIG: ${{ secrets.CONFIG }}
           AES_KEY: ${{ secrets.AES_KEY }}
           PYTHONUNBUFFERED: '1'
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           pip3 install -r requirements.txt
-          python3 main.py
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            deadline=$(TZ=Asia/Shanghai date -d '14:00' +%s)
+            remaining=$((deadline - $(date +%s)))
+            if [ "$remaining" -le 0 ]; then
+              echo 'Beijing 14:00 deadline passed; no account run started.'
+              exit 1
+            fi
+            timeout --signal=TERM --kill-after=10s "${remaining}s" python3 main.py
+          else
+            python3 main.py
+          fi
       - name: Save daily completion and encrypted login tokens
         if: steps.daily.outputs.run == 'true'
         run: |
