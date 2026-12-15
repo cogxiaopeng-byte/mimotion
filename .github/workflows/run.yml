@@ -1,11 +1,14 @@
 name: 刷步数
 on:
   schedule:
-    - cron: '17 1,3,5,7,12,14,16 * * *'
+    - cron: '1 0 * * *'
       timezone: Asia/Shanghai
-  push:
-    branches: [master]
-    paths: ['.daily_request']
+    - cron: '37 0 * * *'
+      timezone: Asia/Shanghai
+    - cron: '30 6 * * *'
+      timezone: Asia/Shanghai
+    - cron: '17 14,21 * * *'
+      timezone: Asia/Shanghai
   workflow_dispatch:
 
 env:
@@ -38,27 +41,7 @@ jobs:
             echo "Already processed $today, skipping."
             exit 0
           fi
-          if [[ "$EVENT_NAME" == push ]]; then
-            request=$(cat .daily_request)
-            case "$request" in
-              "$today alert")
-                if (( 10#$clock >= 1700 )); then
-                  echo 'alert=true' >> "$GITHUB_OUTPUT"
-                fi
-                exit 0 ;;
-              "$today morning"|"$today noon"|"$today afternoon") ;;
-              *) echo 'Ignoring stale or invalid request.'; exit 0 ;;
-            esac
-          fi
-          if (( 10#$clock >= 100 && 10#$clock < 800 )); then
-            end=08:00
-          elif (( 10#$clock >= 1200 && 10#$clock < 1700 )); then
-            end=17:00
-          else
-            echo "Outside Beijing execution windows at $clock, skipping."
-            exit 0
-          fi
-          deadline=$(date -d "$today $end" +%s)
+          deadline=$(date -d "$today 23:59:50" +%s)
           if (( deadline - $(date +%s) < 600 )); then
             echo 'Too close to cutoff for a full batch, skipping.'
             exit 0
@@ -80,6 +63,7 @@ jobs:
           AES_KEY: ${{ secrets.AES_KEY }}
           PYTHONUNBUFFERED: '1'
           DEADLINE: ${{ steps.daily.outputs.deadline }}
+          DAILY_RETRY_MODE: '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -111,22 +95,3 @@ jobs:
           done
           exit 1
 
-      - name: Notify via PushPlus if no completion by 17:00
-        if: steps.daily.outputs.alert == 'true'
-        env:
-          CONFIG: ${{ secrets.CONFIG }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.parse, urllib.request
-          token = json.loads(os.environ['CONFIG']).get('PUSH_PLUS_TOKEN')
-          if not token or token == 'NO':
-              raise SystemExit('PushPlus not configured')
-          data = urllib.parse.urlencode(dict(
-              token=token, channel='wechat', title='小米运动任务未确认完成',
-              content='截至北京时间17点，未找到当天完成记录。今天不再自动补跑，请检查 GitHub Actions 日志。'
-          )).encode()
-          with urllib.request.urlopen('https://www.pushplus.plus/send', data, timeout=15) as res:
-              if str(json.load(res).get('code')) != '200':
-                  raise SystemExit('PushPlus rejected the alert')
-          print('PushPlus accepted the alert.')
-          PY
