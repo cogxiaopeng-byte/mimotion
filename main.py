@@ -253,6 +253,9 @@ def execute():
                 success_count += 1
         summary = f"\n执行账号总数{total}，成功：{success_count}，失败：{total - success_count}"
         print(summary)
+        if os.environ.get('DAILY_RETRY_MODE') == '1' and success_count != total:
+            print("部分账号未成功，不记录当天完成，等待下一次计划补跑。")
+            raise SystemExit(1)
         push_util.push_results(push_results, summary, push_config)
     else:
         print(f"账号数长度[{len(user_list)}]和密码数长度[{len(passwd_list)}]不匹配，跳过执行")
